@@ -5,6 +5,7 @@ import "./globals.css";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { CommandMenu } from "@/components/CommandMenu";
+import { AIChatBot } from "@/components/AIChatBot";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -38,6 +39,7 @@ export default function RootLayout({
         <main className="flex-1 flex flex-col">{children}</main>
         <Footer />
         <CommandMenu />
+        <AIChatBot />
       </body>
     </html>
   );
