@@ -545,26 +545,20 @@ function InterviewRoomContent({ params }: { params: Promise<{ id: string }> }) {
 
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => setShowVoiceSettings(!showVoiceSettings)}
-                  className="text-xs text-zinc-400 hover:text-white flex items-center gap-1 px-2 py-0.5 rounded-lg bg-zinc-800/80 hover:bg-zinc-700 transition-colors"
+                  onClick={() => speakSentenceStreamed(currentQuestion.prompt)}
+                  className="text-xs text-indigo-400 hover:underline flex items-center gap-1 px-2 py-0.5"
+                  title="Replay current question voice"
                 >
-                  <Settings2 className="w-3.5 h-3.5 text-indigo-400" />
-                  <span>Configure Voice</span>
-                </button>
-              </div>
-            </div>
-          </div>
-                  title="Configure voice persona & speaking speed"
-                >
-                  <Settings2 className="w-3 h-3 text-indigo-400" />
-                  <span>Voice Settings</span>
+                  <RefreshCw className="w-3 h-3" /> Replay
                 </button>
 
                 <button
-                  onClick={() => speakSentenceStreamed(currentQuestion.prompt)}
-                  className="text-xs text-indigo-400 hover:underline flex items-center gap-1"
+                  onClick={() => setShowVoiceSettings(!showVoiceSettings)}
+                  className="text-xs text-zinc-400 hover:text-white flex items-center gap-1 px-2 py-0.5 rounded-lg bg-zinc-800/80 hover:bg-zinc-700 transition-colors"
+                  title="Configure voice persona & speaking speed"
                 >
-                  <RefreshCw className="w-3 h-3" /> Replay
+                  <Settings2 className="w-3.5 h-3.5 text-indigo-400" />
+                  <span>Voice Settings</span>
                 </button>
               </div>
             </div>
