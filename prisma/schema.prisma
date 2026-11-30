@@ -1,0 +1,147 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum RoleType {
+  FRONTEND
+  BACKEND
+  FULLSTACK
+  SYSTEM_DESIGN
+  DATA_ENGINEERING
+  DEVOPS_CLOUD
+  BEHAVIORAL
+  PRODUCT_MANAGEMENT
+}
+
+enum Difficulty {
+  JUNIOR
+  MID
+  SENIOR
+  STAFF
+}
+
+enum InterviewStatus {
+  IN_PROGRESS
+  COMPLETED
+  ABANDONED
+}
+
+enum HiringRecommendation {
+  STRONG_HIRE
+  HIRE
+  LEAN_HIRE
+  LEAN_NO_HIRE
+  NO_HIRE
+}
+
+model User {
+  id            String         @id @default(cuid())
+  email         String         @unique
+  name          String?
+  avatarUrl     String?
+  role          String         @default("candidate") // "candidate" | "admin"
+  targetRole    RoleType       @default(FULLSTACK)
+  experience    Difficulty     @default(MID)
+  targetCompany String?
+  streakDays    Int            @default(0)
+  lastActive    DateTime       @default(now())
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  
+  resumes       Resume[]
+  interviews    Interview[]
+  answers       Answer[]
+}
+
+model Resume {
+  id              String      @id @default(cuid())
+  userId          String
+  fileName        String
+  fileSize        Int?
+  rawText         String?     @db.Text
+  extractedSkills String[]    @default([])
+  targetRole      RoleType?
+  yearsExperience Int?        @default(1)
+  atsScore        Int?        @default(75)
+  feedbackSummary String?     @db.Text
+  createdAt       DateTime    @default(now())
+  
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  interviews      Interview[]
+}
+
+model Interview {
+  id              String               @id @default(cuid())
+  userId          String
+  resumeId        String?
+  role            RoleType
+  difficulty      Difficulty
+  status          InterviewStatus      @default(IN_PROGRESS)
+  durationMinutes Int                  @default(20)
+  overallScore    Int?
+  verdict         HiringRecommendation?
+  summaryFeedback String?              @db.Text
+  strengths       String[]             @default([])
+  weaknesses      String[]             @default([])
+  
+  // Rubric scores (0 - 100)
+  scoreArchitecture Int?
+  scoreCoreTech     Int?
+  scoreProblemSolve Int?
+  scoreCommunication Int?
+  scoreBestPractices Int?
+
+  createdAt       DateTime             @default(now())
+  completedAt     DateTime?
+
+  user            User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resume          Resume?              @relation(fields: [resumeId], references: [id], onDelete: SetNull)
+  answers         Answer[]
+}
+
+model Answer {
+  id              String     @id @default(cuid())
+  interviewId     String
+  userId          String
+  questionText    String     @db.Text
+  questionCategory String    @default("General")
+  orderIndex      Int        @default(0)
+  candidateAnswer String     @db.Text
+  voiceTranscript String?    @db.Text
+  timeSpentSec    Int        @default(0)
+  
+  score           Int        @default(0) // 0-100
+  accuracyScore   Int        @default(0)
+  clarityScore    Int        @default(0)
+  depthScore      Int        @default(0)
+  relevanceScore  Int        @default(0)
+  
+  critique        String?    @db.Text
+  strengths       String[]   @default([])
+  improvements    String[]   @default([])
+  modelAnswer     String?    @db.Text
+
+  createdAt       DateTime   @default(now())
+
+  interview       Interview  @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+  user            User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model QuestionBank {
+  id           String     @id @default(cuid())
+  role         RoleType
+  difficulty   Difficulty
+  title        String
+  prompt       String     @db.Text
+  expectedKeyPoints String[] @default([])
+  modelAnswer  String     @db.Text
+  category     String     @default("Core Concept")
+  isFeatured   Boolean    @default(false)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+}
