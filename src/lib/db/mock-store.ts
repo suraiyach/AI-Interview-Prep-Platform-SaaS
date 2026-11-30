@@ -273,3 +273,35 @@ export function saveStoredQuestions(questions: QuestionItem[]) {
     console.error(e);
   }
 }
+
+export interface ClientLLMSettings {
+  provider: "gemini" | "groq" | "openai" | "anthropic" | "openrouter" | "ollama";
+  model: string;
+  apiKey: string;
+  baseUrl?: string;
+  temperature: number;
+}
+
+export function getStoredLLMConfig(): ClientLLMSettings {
+  const defaultVal: ClientLLMSettings = {
+    provider: "groq",
+    model: "llama-3.3-70b-versatile",
+    apiKey: "",
+    temperature: 0.7
+  };
+  if (typeof window === "undefined") return defaultVal;
+  try {
+    const raw = localStorage.getItem("ace_llm_settings");
+    if (raw) {
+      return { ...defaultVal, ...JSON.parse(raw) };
+    }
+  } catch (e) {}
+  return defaultVal;
+}
+
+export function saveStoredLLMConfig(settings: ClientLLMSettings) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem("ace_llm_settings", JSON.stringify(settings));
+  } catch (e) {}
+}

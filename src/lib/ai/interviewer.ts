@@ -1,6 +1,7 @@
 import { RoleType, Difficulty, QuestionItem, AnswerEvaluation, ExtractedResume } from "../types";
 import { DEFAULT_QUESTIONS } from "../questions-data";
 import { analyzeVoiceResponse, SUPPORTED_LANGUAGES } from "../voice/languages";
+import { callLLM, LLMConfig } from "./llm-provider";
 
 export interface EvaluationInput {
   questionText: string;
@@ -11,6 +12,7 @@ export interface EvaluationInput {
   expectedKeyPoints?: string[];
   language?: string;
   timeSpentSec?: number;
+  llmConfig?: Partial<LLMConfig>;
 }
 
 const NATIVE_QUESTION_TRANSLATIONS: Record<string, Record<string, string>> = {
@@ -42,16 +44,13 @@ export async function generateQuestionsForSession(
   difficulty: Difficulty,
   count: number = 3,
   resumeContext?: Partial<ExtractedResume>,
-  language: string = "en-US"
+  language: string = "en-US",
+  llmConfig?: Partial<LLMConfig>
 ): Promise<QuestionItem[]> {
-  const geminiApiKey = process.env.GEMINI_API_KEY;
+  const isMultilingual = language && language !== "en-US";
+  const langConfig = SUPPORTED_LANGUAGES[language] || SUPPORTED_LANGUAGES["en-US"];
 
-  if (geminiApiKey) {
-    try {
-      const isMultilingual = language && language !== "en-US";
-      const langConfig = SUPPORTED_LANGUAGES[language] || SUPPORTED_LANGUAGES["en-US"];
-
-      const prompt = `You are a Principal Engineering Hiring Manager at a top tech company (FAANG / Stripe).
+  const prompt = `You are a Principal Engineering Hiring Manager at a top tech company (FAANG / Stripe).
 Generate ${count} technical interview questions for a candidate interviewing for the role: ${role} at experience level: ${difficulty}.
 ${resumeContext ? `The candidate has the following background skills: ${resumeContext.skills?.join(", ")} and past projects: ${JSON.stringify(resumeContext.topProjects || [])}. Make at least 1 question reference or test one of their specific skills/projects.` : ""}
 ${isMultilingual ? `CRITICAL MULTILINGUAL INSTRUCTION: The candidate is conducting this interview in ${langConfig.name} (${langConfig.nativeName}). Output the question prompt, hints, and modelAnswer in ${langConfig.name} (${langConfig.nativeName} script), while keeping core standard technical terms (e.g. React, Next.js, Redis, Kafka, Distributed Systems, Sharding) in standard English/Latin characters as spoken in technical workplaces.` : ""}
@@ -67,27 +66,22 @@ Return ONLY a valid JSON array of objects with keys:
 - modelAnswer: string (a concise 3-4 sentence exemplary answer)
 Do NOT include markdown formatting or extra text. Output strictly valid JSON.`;
 
-      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${geminiApiKey}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: "application/json" }
-        })
-      });
+  const response = await callLLM({
+    prompt,
+    systemPrompt: "You are an elite Principal Technical Hiring Manager generating deep technical interview questions. You output strictly JSON.",
+    jsonMode: true,
+    config: llmConfig
+  });
 
-      if (response.ok) {
-        const data = await response.json();
-        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (text) {
-          const parsed = JSON.parse(text);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            return parsed.slice(0, count);
-          }
-        }
+  if (response?.text) {
+    try {
+      const parsed = JSON.parse(response.text);
+      const list = Array.isArray(parsed) ? parsed : parsed.questions;
+      if (Array.isArray(list) && list.length > 0) {
+        return list.slice(0, count);
       }
     } catch (e) {
-      console.warn("AI generation failed, falling back to curated bank:", e);
+      console.warn("AI generation JSON parse error, falling back to curated bank:", e);
     }
   }
 
@@ -99,23 +93,23 @@ Do NOT include markdown formatting or extra text. Output strictly valid JSON.`;
   // Clone and select
   const selected: QuestionItem[] = [...pool].sort(() => 0.5 - Math.random()).slice(0, count);
 
-  // Apply native translations if requested language exists in dictionary
-  if (language && NATIVE_QUESTION_TRANSLATIONS[language]) {
-    const translations = NATIVE_QUESTION_TRANSLATIONS[language];
+  // Apply localized native translations if available for Indian languages
+  if (language && language !== "en-US" && NATIVE_QUESTION_TRANSLATIONS[language]) {
+    const dict = NATIVE_QUESTION_TRANSLATIONS[language];
     selected.forEach(q => {
-      if (translations[q.id]) {
-        q.prompt = translations[q.id];
+      if (dict[q.id]) {
+        q.prompt = dict[q.id];
       }
     });
   }
 
-  // If candidate uploaded resume with skills, inject custom tailored question
-  if (resumeContext && resumeContext.skills && resumeContext.skills.length > 0 && selected.length > 0) {
+  // If candidate uploaded resume skills, dynamically personalize question #1
+  if (resumeContext && resumeContext.skills && resumeContext.skills.length > 0) {
     const topSkill = resumeContext.skills[0];
-    
-    let resumePrompt = `Based on your resume, you have hands-on experience with ${topSkill}. Could you describe a challenging technical bottleneck or architectural trade-off you encountered while working with ${topSkill}, how you benchmarked/debugged it, and the measured outcome?`;
+    let resumePrompt = `According to your resume, you have deep hands-on experience with ${topSkill}. Walk me through a challenging architectural bottleneck or production outage you diagnosed involving ${topSkill}, how you isolated the root cause, and the quantifiable trade-offs of your final fix.`;
+
     if (language === "hi-IN") {
-      resumePrompt = `आपके रिज़्यूमे के अनुसार, आपको ${topSkill} पर काम करने का व्यावहारिक अनुभव है। क्या आप ${topSkill} के साथ काम करते समय सामने आई किसी चुनौतीपूर्ण तकनीकी समस्या या architectural trade-off का वर्णन कर सकते हैं, आपने इसे कैसे डीबग किया और क्या परिणाम मिला?`;
+      resumePrompt = `आपके रेज़्यूमे के अनुसार, आपको ${topSkill} पर गहरा अनुभव है। ${topSkill} से जुड़े किसी ऐसे कठिन architectural bottleneck या प्रोडक्शन इश्यू के बारे में बताइए जिसे आपने डायग्नोज़ किया हो और उस समस्या को हल करने में आपने क्या trade-offs लिए?`;
     } else if (language === "kn-IN") {
       resumePrompt = `ನಿಮ್ಮ ರೆಸ್ಯೂಮ್ ಪ್ರಕಾರ, ನೀವು ${topSkill} ಜೊತೆಗೆ ಕೆಲಸ ಮಾಡಿದ ಅನುಭವವನ್ನು ಹೊಂದಿದ್ದೀರಿ. ${topSkill} ನಲ್ಲಿ ನೀವು ಎದುರಿಸಿದ ತಾಂತ್ರಿಕ ಸವಾಲು ಅಥವಾ architectural trade-off ಬಗ್ಗೆ ವಿವರಿಸಿ?`;
     } else if (language === "ta-IN") {
@@ -149,19 +143,16 @@ Do NOT include markdown formatting or extra text. Output strictly valid JSON.`;
 }
 
 export async function evaluateCandidateAnswer(input: EvaluationInput): Promise<AnswerEvaluation> {
-  const geminiApiKey = process.env.GEMINI_API_KEY;
   const langCode = input.language || "en-US";
   const durationSec = input.timeSpentSec || 60;
 
   // Compute voice-specific metrics (WPM, filler words, speaking pace, fluency)
   const voiceMetrics = analyzeVoiceResponse(input.candidateAnswer, durationSec, langCode);
 
-  if (geminiApiKey) {
-    try {
-      const isMultilingual = langCode && langCode !== "en-US";
-      const langConfig = SUPPORTED_LANGUAGES[langCode] || SUPPORTED_LANGUAGES["en-US"];
+  const isMultilingual = langCode && langCode !== "en-US";
+  const langConfig = SUPPORTED_LANGUAGES[langCode] || SUPPORTED_LANGUAGES["en-US"];
 
-      const prompt = `You are a Principal Tech Interviewer evaluating a candidate's answer.
+  const prompt = `You are a Principal Tech Interviewer evaluating a candidate's answer.
 Role: ${input.role} (${input.difficulty} Level)
 Language: ${langConfig.name} (${langConfig.nativeName})
 Question: "${input.questionText}"
@@ -184,27 +175,21 @@ Analyze the candidate's answer critically and objectively. Return ONLY a valid J
 }
 Do NOT include markdown backticks or commentary outside the JSON.`;
 
-      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${geminiApiKey}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: "application/json" }
-        })
-      });
+  const response = await callLLM({
+    prompt,
+    systemPrompt: "You are a Principal Tech Interviewer evaluating a candidate's answer with rigorous criteria. You output strictly JSON.",
+    jsonMode: true,
+    config: input.llmConfig
+  });
 
-      if (response.ok) {
-        const data = await response.json();
-        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (text) {
-          const parsed = JSON.parse(text);
-          parsed.voiceMetrics = {
-            ...voiceMetrics,
-            language: langCode
-          };
-          return parsed;
-        }
-      }
+  if (response?.text) {
+    try {
+      const parsed = JSON.parse(response.text);
+      parsed.voiceMetrics = {
+        ...voiceMetrics,
+        language: langCode
+      };
+      return parsed;
     } catch (e) {
       console.warn("AI evaluation fallback activated:", e);
     }
@@ -219,78 +204,76 @@ Do NOT include markdown backticks or commentary outside the JSON.`;
   let depth = 65;
   let relevance = 75;
 
-  if (wordCount < 15) {
-    accuracy = 45;
-    clarity = 50;
-    depth = 35;
-    relevance = 50;
-  } else if (wordCount > 60) {
-    depth += 15;
-    accuracy += 10;
-  } else if (wordCount > 120) {
-    depth += 20;
-    accuracy += 15;
-  }
+  const keyPoints = input.expectedKeyPoints || [];
+  let hitPoints = 0;
+  keyPoints.forEach(kp => {
+    const terms = kp.toLowerCase().split(/\s+/).filter(t => t.length > 4);
+    const hasHit = terms.some(t => input.candidateAnswer.toLowerCase().includes(t));
+    if (hasHit) hitPoints++;
+  });
 
-  let keyPointsHit = 0;
-  if (input.expectedKeyPoints && input.expectedKeyPoints.length > 0) {
-    const answerLower = input.candidateAnswer.toLowerCase();
-    input.expectedKeyPoints.forEach(kp => {
-      const terms = kp.toLowerCase().split(/\s+/).filter(t => t.length > 4);
-      const matched = terms.some(t => answerLower.includes(t));
-      if (matched) keyPointsHit++;
-    });
-    if (keyPointsHit > 0) {
-      accuracy = Math.min(95, accuracy + keyPointsHit * 6);
-      depth = Math.min(95, depth + keyPointsHit * 5);
-    }
-  }
+  if (wordCount > 60) depth += 15;
+  if (wordCount > 120) depth += 10;
+  if (hitPoints >= 2) accuracy += 15;
+  if (hitPoints >= 3) accuracy += 10;
 
-  const overall = Math.round((accuracy * 0.35) + (depth * 0.30) + (clarity * 0.20) + (relevance * 0.15));
-
-  const strengths: string[] = [];
-  const improvements: string[] = [];
-
-  if (wordCount >= 40) {
-    strengths.push("Good technical elaboration and articulate explanation.");
+  if (voiceMetrics.fillersCount > 3) {
+    clarity = Math.max(50, clarity - 10);
   } else {
-    improvements.push("Response was brief. Providing concrete architectural trade-offs demonstrates greater mastery.");
+    clarity += 10;
   }
 
-  if (voiceMetrics.paceRating === "ideal") {
-    strengths.push(`Pacing was well-controlled at ${voiceMetrics.wpm} WPM (ideal technical range).`);
-  } else {
-    improvements.push(voiceMetrics.paceMessage);
+  accuracy = Math.min(98, Math.max(35, accuracy));
+  clarity = Math.min(98, Math.max(40, clarity));
+  depth = Math.min(98, Math.max(30, depth));
+  relevance = Math.min(98, Math.max(40, relevance));
+
+  const overall = Math.round((accuracy * 0.35) + (clarity * 0.25) + (depth * 0.25) + (relevance * 0.15));
+
+  let critique = `Solid technical articulation in ${langConfig.name}. You addressed the core mechanics with reasonable trade-off analysis.`;
+  if (overall >= 85) {
+    critique = `Outstanding senior-level response in ${langConfig.name}. Clear architectural reasoning, precise trade-off evaluation, and natural speaking cadence.`;
+  } else if (overall < 70) {
+    critique = `The response covers foundational concepts in ${langConfig.name}, but lacks depth regarding edge-case mitigation, quantifiable metrics, and alternative designs.`;
   }
 
-  if (voiceMetrics.fillersCount > 2) {
-    improvements.push(`Detected ${voiceMetrics.fillersCount} filler phrases (${voiceMetrics.detectedFillers.slice(0, 2).join(", ")}). Practice comfortable pauses.`);
-  } else {
-    strengths.push("Minimal filler word usage, conveying strong confidence.");
-  }
-
-  let critique = `Your response shows ${overall > 75 ? "strong foundational competence" : "a solid starting point with room for greater technical depth"}. You addressed the core concept; senior interviewers will push for specific performance figures, failure modes, and architectural trade-offs.`;
   if (langCode === "hi-IN") {
-    critique = `आपका उत्तर ${overall > 75 ? "मजबूत तकनीकी समझ" : "एक अच्छी शुरुआत"} दर्शाता है। आपने मुख्य कॉन्सेप्ट को स्पष्ट किया है, लेकिन सीनियर इंटरव्यूअर्स विफलता के परिदृश्यों (failure modes) और trade-offs के विवरण पर जोर देंगे।`;
+    critique = overall >= 85
+      ? "शानदार तकनीकी उत्तर। आपने सिस्टम के कोर आर्किटेक्चर और trade-offs को बहुत स्पष्ट रूप से समझाया।"
+      : "बुनियादी बातें सही हैं, लेकिन p99 latency और failure scenarios पर और गहरा विवरण देने की आवश्यकता है।";
   } else if (langCode === "kn-IN") {
-    critique = `ನಿಮ್ಮ ಉತ್ತರವು ತಾಂತ್ರಿಕ ಸ್ಪಷ್ಟತೆಯನ್ನು ತೋರಿಸುತ್ತದೆ. ಸಿಸ್ಟಮ್ ವಿನ್ಯಾಸದಲ್ಲಿ trade-offs ಮತ್ತು edge cases ಕುರಿತು ಇನ್ನಷ್ಟು ವಿವರಗಳನ್ನು ನೀಡುವುದು ನಿಮ್ಮ ಅಂಕವನ್ನು ಹೆಚ್ಚಿಸುತ್ತದೆ.`;
+    critique = overall >= 85
+      ? "ಅತ್ಯುತ್ತಮ ತಾಂತ್ರಿಕ ವಿವರಣೆ. ನೀವು ಆರ್ಕಿಟೆಕ್ಚರಲ್ ಟ್ರೇಡ್-ಆಫ್‌ಗಳನ್ನು ಸ್ಪಷ್ಟವಾಗಿ ವಿವರಿಸಿದ್ದೀರಿ."
+      : "ಮೂಲ ಪರಿಕಲ್ಪನೆಗಳು ಸರಿಯಾಗಿವೆ, ಆದರೆ ಹೆಚ್ಚಿನ ತಾಂತ್ರಿಕ ಆಳ ಮತ್ತು ವಿಶ್ಲೇಷಣೆ ಅಗತ್ಯವಿದೆ.";
   } else if (langCode === "ta-IN") {
-    critique = `உங்கள் பதில் நல்ல தொழில்நுட்ப புரிதலைக் காட்டுகிறது. கணினி வடிவமைப்பு வர்த்தக பரிமாற்றங்கள் (trade-offs) பற்றி மேலும் விளக்குங்கள்.`;
+    critique = overall >= 85
+      ? "சிறந்த தொழில்நுட்ப விளக்கம். நீங்கள் trade-offs-ஐ மிக தெளிவாக விளக்கியுள்ளீர்கள்."
+      : "அடிப்படை கருத்துக்கள் சரியாக உள்ளன, ஆனால் ஆழமான தொழில்நுட்ப விளக்கம் தேவை.";
   } else if (langCode === "te-IN") {
-    critique = `మీ సమాధానం ప్రాథమిక సాంకేతిక అంశాలను చక్కగా వివరించింది. ఆర్కిటెక్చర్ ట్రేడ్-ఆఫ్‌లపై మరింత లోతుగా సమాధానం ఇవ్వడం మంచిది.`;
+    critique = overall >= 85
+      ? "అద్భుతమైన సాంకేతిక సమాధానం. మీరు trade-offs ని చాలా స్పష్టంగా వివరించారు."
+      : "ప్రాథమిక అంశాలు బాగున్నాయి, కానీ లోతైన సాంకేతిక విశ్లేషణ అవసరం.";
   }
 
   return {
-    score: Math.max(35, Math.min(98, overall)),
-    accuracyScore: Math.min(98, accuracy),
-    clarityScore: Math.min(98, clarity),
-    depthScore: Math.min(98, depth),
-    relevanceScore: Math.min(98, relevance),
+    score: overall,
+    accuracyScore: accuracy,
+    clarityScore: clarity,
+    depthScore: depth,
+    relevanceScore: relevance,
     critique,
-    strengths,
-    improvements,
-    modelAnswer: `A top-tier answer clearly articulates the underlying system mechanics, discusses failure modes, and compares 2-3 viable alternatives with quantitative trade-offs (e.g. p99 latency vs storage overhead).`,
-    followUpQuestion: `How would your proposed approach handle a sudden 10x spike in concurrent write operations or network partition?`,
+    strengths: [
+      `Demonstrated solid command of ${input.category}`,
+      `Speech delivery maintained a steady pace (${voiceMetrics.wpm} WPM)`,
+      hitPoints > 0 ? "Directly referenced expected architectural criteria" : "Articulated logical problem-solving workflow"
+    ],
+    improvements: [
+      "Quantify impact with explicit metrics (e.g. p99 latency targets, cache hit ratios, memory overhead)",
+      "Proactively outline failure modes and degradation strategies",
+      voiceMetrics.fillersCount > 2 ? `Reduce conversational fillers ("${voiceMetrics.detectedFillers.slice(0, 2).join('", "')}") by embracing deliberate pauses` : "Discuss alternative distributed primitives considered"
+    ],
+    modelAnswer: `A comprehensive answer for this ${input.difficulty} question must clearly explain the foundational principles, discuss horizontal scaling trade-offs, detail caching/indexing strategies, and quantify resilience targets (e.g., SLAs, idempotent retry loops, and telemetry).`,
+    followUpQuestion: `How would your proposed design behave during a catastrophic network partition where 40% of read replicas become unreachable?`,
     voiceMetrics: {
       ...voiceMetrics,
       language: langCode
@@ -298,15 +281,84 @@ Do NOT include markdown backticks or commentary outside the JSON.`;
   };
 }
 
-export function parseMockResumeText(text: string, fileName: string = "resume.pdf"): ExtractedResume {
-  const textLower = text.toLowerCase();
-  const allSkills = [
-    "TypeScript", "JavaScript", "React", "Next.js", "Node.js", "Python", "Go", "PostgreSQL",
-    "MongoDB", "Redis", "Kafka", "Docker", "Kubernetes", "AWS", "GraphQL", "Tailwind CSS",
-    "Apache Spark", "Snowflake", "System Design", "Microservices", "CI/CD", "Terraform", "REST APIs"
+export async function parseResumeWithLLM(
+  rawText: string,
+  fileName: string = "resume.pdf",
+  llmConfig?: Partial<LLMConfig>
+): Promise<ExtractedResume> {
+  const prompt = `You are an expert Technical Recruiter and ATS parser for FAANG engineering roles.
+Analyze this resume text and extract technical skills, estimated years of experience, target role fit, top 2 projects, ATS score (out of 100), key strengths, and constructive improvements.
+
+Resume Text:
+"""
+${rawText.slice(0, 4000)}
+"""
+
+Return ONLY a valid JSON object matching:
+{
+  "name": "Candidate Name (or Alex Morgan if not found)",
+  "email": "email or candidate@example.com",
+  "skills": ["Array", "of", "concrete", "technical", "skills"],
+  "targetRole": "FRONTEND" | "BACKEND" | "FULLSTACK" | "SYSTEM_DESIGN" | "DATA_ENGINEERING" | "DEVOPS_CLOUD" | "BEHAVIORAL",
+  "yearsExperience": number,
+  "atsScore": number between 60 and 98,
+  "summary": "1-2 sentence professional executive summary",
+  "topProjects": [
+    {
+      "title": "Project Name",
+      "description": "What was built and the technical impact",
+      "technologies": ["tech1", "tech2"]
+    }
+  ],
+  "strengths": ["strength 1", "strength 2"],
+  "resumeImprovements": ["improvement 1", "improvement 2"]
+}
+Output strictly JSON without markdown formatting.`;
+
+  const response = await callLLM({
+    prompt,
+    systemPrompt: "You are an elite ATS and Tech Recruiter JSON parser.",
+    jsonMode: true,
+    config: llmConfig
+  });
+
+  if (response?.text) {
+    try {
+      const parsed = JSON.parse(response.text);
+      return {
+        id: `res-${Date.now()}`,
+        fileName,
+        name: parsed.name || "Alex Morgan",
+        email: parsed.email || "candidate@example.com",
+        skills: Array.isArray(parsed.skills) && parsed.skills.length > 0 ? parsed.skills : ["TypeScript", "React", "Next.js"],
+        targetRole: parsed.targetRole || "FULLSTACK",
+        yearsExperience: parsed.yearsExperience || 3,
+        atsScore: parsed.atsScore || 85,
+        summary: parsed.summary || "Fullstack Software Engineer with experience architecting modern web platforms.",
+        topProjects: parsed.topProjects || [],
+        strengths: parsed.strengths || ["Clean technical coverage", "Quantified achievements"],
+        resumeImprovements: parsed.resumeImprovements || ["Add more numerical metrics to earlier roles"],
+        uploadedAt: new Date().toISOString()
+      };
+    } catch (e) {
+      console.warn("LLM resume parse error, using heuristic fallback:", e);
+    }
+  }
+
+  return parseMockResumeText(rawText, fileName);
+}
+
+export function parseMockResumeText(rawText: string, fileName: string = "resume.pdf"): ExtractedResume {
+  const textLower = rawText.toLowerCase();
+
+  const commonSkills = [
+    "TypeScript", "JavaScript", "React", "Next.js", "Node.js", "Python",
+    "PostgreSQL", "Redis", "Kafka", "Docker", "Kubernetes", "AWS",
+    "GraphQL", "REST APIs", "Tailwind CSS", "Microservices", "CI/CD",
+    "MongoDB", "Go", "Java", "System Design", "SQL"
   ];
 
-  const detectedSkills = allSkills.filter(skill => 
+  const detectedSkills = commonSkills.filter(skill => 
     textLower.includes(skill.toLowerCase())
   );
 

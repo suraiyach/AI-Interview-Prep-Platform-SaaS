@@ -4,7 +4,7 @@ import { evaluateCandidateAnswer } from "@/lib/ai/interviewer";
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { questionText, category, candidateAnswer, role, difficulty, expectedKeyPoints, language, timeSpentSec } = body;
+    const { questionText, category, candidateAnswer, role, difficulty, expectedKeyPoints, language, timeSpentSec, llmConfig } = body;
 
     if (!questionText || !candidateAnswer) {
       return NextResponse.json({ success: false, error: "Missing required fields" }, { status: 400 });
@@ -18,7 +18,8 @@ export async function POST(req: Request) {
       difficulty: difficulty || "MID",
       expectedKeyPoints: expectedKeyPoints || [],
       language: language || "en-US",
-      timeSpentSec: timeSpentSec || 60
+      timeSpentSec: timeSpentSec || 60,
+      llmConfig
     });
 
     return NextResponse.json({ success: true, evaluation });

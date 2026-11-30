@@ -4,7 +4,8 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ThemeToggle } from "./ThemeToggle";
-import { getStoredUser } from "@/lib/db/mock-store";
+import { getStoredUser, getStoredLLMConfig, ClientLLMSettings } from "@/lib/db/mock-store";
+import { LLMSettingsModal } from "./LLMSettingsModal";
 import { UserProfile } from "@/lib/types";
 import { 
   Menu, 
@@ -16,16 +17,20 @@ import {
   Trophy, 
   ShieldCheck, 
   CreditCard,
-  Terminal
+  Terminal,
+  Cpu
 } from "lucide-react";
 
 export function Navbar() {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [llmModalOpen, setLlmModalOpen] = useState(false);
+  const [llmSettings, setLlmSettings] = useState<ClientLLMSettings | null>(null);
 
   useEffect(() => {
     setUser(getStoredUser());
+    setLlmSettings(getStoredLLMConfig());
   }, []);
 
   const navLinks = [
@@ -110,6 +115,16 @@ export function Navbar() {
                 <span>{user.streakDays}d streak</span>
               </div>
             )}
+
+            {/* AI Model Settings Pill */}
+            <button
+              onClick={() => setLlmModalOpen(true)}
+              className="flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-md bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 border border-indigo-500/20 transition-all font-mono"
+              title="Configure AI LLM model provider and API key"
+            >
+              <Cpu className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline capitalize">{llmSettings?.provider || "LLM"}</span>
+            </button>
 
             <ThemeToggle />
 
@@ -196,6 +211,13 @@ export function Navbar() {
           </div>
         </div>
       )}
+
+      {/* AI LLM Settings Modal */}
+      <LLMSettingsModal
+        isOpen={llmModalOpen}
+        onClose={() => setLlmModalOpen(false)}
+        onSaved={(s) => setLlmSettings(s)}
+      />
     </header>
   );
 }

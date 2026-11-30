@@ -28,7 +28,7 @@ import {
   Settings2,
   Check
 } from "lucide-react";
-import { getStoredInterviews, saveSingleInterview } from "@/lib/db/mock-store";
+import { getStoredInterviews, saveSingleInterview, getStoredLLMConfig } from "@/lib/db/mock-store";
 import { InterviewSession, QuestionItem, AnswerEvaluation, ActiveAnswer } from "@/lib/types";
 import { ROLE_CONFIGS, formatSeconds } from "@/lib/utils";
 import { SUPPORTED_LANGUAGES, LanguageConfig } from "@/lib/voice/languages";
@@ -307,7 +307,8 @@ function InterviewRoomContent({ params }: { params: Promise<{ id: string }> }) {
           difficulty: session.difficulty,
           expectedKeyPoints: currentQuestion.expectedKeyPoints,
           language: activeLang,
-          timeSpentSec: timeSpent
+          timeSpentSec: timeSpent,
+          llmConfig: getStoredLLMConfig()
         }),
       });
 

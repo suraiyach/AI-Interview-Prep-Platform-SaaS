@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { ROLE_CONFIGS } from "@/lib/utils";
 import { RoleType, Difficulty } from "@/lib/types";
-import { getStoredResume, saveSingleInterview } from "@/lib/db/mock-store";
+import { getStoredResume, saveSingleInterview, getStoredLLMConfig } from "@/lib/db/mock-store";
 import { SUPPORTED_LANGUAGES } from "@/lib/voice/languages";
 
 function InterviewNewContent() {
@@ -45,6 +45,7 @@ function InterviewNewContent() {
   const handleStart = async () => {
     setIsStarting(true);
     try {
+      const llmConfig = getStoredLLMConfig();
       const res = await fetch("/api/interview", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -53,7 +54,8 @@ function InterviewNewContent() {
           difficulty: difficulty,
           language: selectedLanguage,
           questionCount: questionCount,
-          resumeContext: useResume ? resumeData : null
+          resumeContext: useResume ? resumeData : null,
+          llmConfig
         })
       });
       const data = await res.json();

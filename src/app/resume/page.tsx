@@ -16,7 +16,7 @@ import {
   Clock,
   Briefcase
 } from "lucide-react";
-import { getStoredResume, saveStoredResume } from "@/lib/db/mock-store";
+import { getStoredResume, saveStoredResume, getStoredLLMConfig } from "@/lib/db/mock-store";
 import { ExtractedResume, RoleType } from "@/lib/types";
 import { ROLE_CONFIGS } from "@/lib/utils";
 import { ResumeScannerVisual } from "@/components/ResumeScannerVisual";
@@ -93,7 +93,7 @@ DevOps: Docker, Kubernetes, AWS, Terraform, CI/CD, Git
       const res = await fetch("/api/resume", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rawText: content, fileName })
+        body: JSON.stringify({ rawText: content, fileName, llmConfig: getStoredLLMConfig() })
       });
       const data = await res.json();
       if (data.success && data.resume) {

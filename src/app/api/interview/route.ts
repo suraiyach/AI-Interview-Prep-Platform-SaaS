@@ -10,8 +10,9 @@ export async function POST(req: Request) {
     const questionCount = body.questionCount || 3;
     const resumeContext = body.resumeContext;
     const language = body.language || "en-US";
+    const llmConfig = body.llmConfig;
 
-    const questions = await generateQuestionsForSession(role, difficulty, questionCount, resumeContext, language);
+    const questions = await generateQuestionsForSession(role, difficulty, questionCount, resumeContext, language, llmConfig);
 
     const session: InterviewSession = {
       id: `int_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
