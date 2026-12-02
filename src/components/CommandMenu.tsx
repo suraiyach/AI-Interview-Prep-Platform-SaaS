@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Search, Sparkles, FileText, Trophy, ShieldCheck, Home, LayoutDashboard, PlusCircle, Table2, X } from "lucide-react";
+import { Search, Sparkles, FileText, Trophy, ShieldCheck, Home, LayoutDashboard, PlusCircle, Table2, BookOpen, RefreshCw, X } from "lucide-react";
 
 export function CommandMenu() {
   const [open, setOpen] = useState(false);
@@ -32,7 +32,9 @@ export function CommandMenu() {
 
   const navItems = [
     { label: "Home / Overview", path: "/", icon: Home },
-    { label: "Candidate Dashboard", path: "/dashboard", icon: LayoutDashboard },
+    { label: "Full-Stack Learning Path & Onboarding", path: "/learn", icon: BookOpen },
+    { label: "Revision & Weak Areas Drill", path: "/learn/revision", icon: RefreshCw },
+    { label: "Placement Readiness Dashboard", path: "/dashboard", icon: LayoutDashboard },
     { label: "Start New Mock Interview", path: "/interview/new", icon: PlusCircle },
     { label: "ELARA ✦ Personal AI Companion", path: "/elara", icon: Sparkles },
     { label: "Excel Practice Lab & Exam 1", path: "/excel-practice", icon: Table2 },

@@ -4,18 +4,19 @@ import { useEffect, useState } from "react";
 import { Sun, Moon } from "lucide-react";
 
 export function ThemeToggle() {
-  const [isDark, setIsDark] = useState(true);
+  const [isDark, setIsDark] = useState(false);
 
   useEffect(() => {
-    // Default to dark mode for modern SaaS aesthetic, or read stored preference
-    const stored = localStorage.getItem("ace_theme");
-    if (stored === "light") {
-      setIsDark(false);
-      document.documentElement.classList.remove("dark");
-    } else {
-      setIsDark(true);
-      document.documentElement.classList.add("dark");
-    }
+    Promise.resolve().then(() => {
+      const stored = localStorage.getItem("ace_theme");
+      if (stored === "dark") {
+        setIsDark(true);
+        document.documentElement.classList.add("dark");
+      } else {
+        setIsDark(false);
+        document.documentElement.classList.remove("dark");
+      }
+    });
   }, []);
 
   const toggleTheme = () => {
@@ -34,9 +35,10 @@ export function ThemeToggle() {
     <button
       onClick={toggleTheme}
       aria-label="Toggle theme"
-      className="relative p-2 rounded-lg text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 transition-colors"
+      title={isDark ? "Switch to Light White & Lavender theme" : "Switch to Dark theme"}
+      className="relative p-2 rounded-lg text-[#6b6482] hover:text-[#241f38] dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-[#f1edfd] dark:hover:bg-zinc-800/60 transition-colors"
     >
-      {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-indigo-600" />}
+      {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-[#7561c5]" />}
     </button>
   );
 }

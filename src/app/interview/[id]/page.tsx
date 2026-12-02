@@ -29,6 +29,7 @@ import {
   Check
 } from "lucide-react";
 import { getStoredInterviews, saveSingleInterview, getStoredLLMConfig } from "@/lib/db/mock-store";
+import { recordLessonCompletion, addWeakConcept } from "@/lib/learn/progress-store";
 import { InterviewSession, QuestionItem, AnswerEvaluation, ActiveAnswer } from "@/lib/types";
 import { ROLE_CONFIGS, formatSeconds } from "@/lib/utils";
 import { SUPPORTED_LANGUAGES, LanguageConfig } from "@/lib/voice/languages";
@@ -378,7 +379,21 @@ function InterviewRoomContent({ params }: { params: Promise<{ id: string }> }) {
           speakSentenceStreamed(data.evaluation.critique);
         }
 
+        if (data.evaluation.score < 70) {
+          addWeakConcept({
+            id: `mock_${currentQuestion.id}`,
+            lessonId: "u5-star-behavioral",
+            lessonTitle: `${currentQuestion.category} (Mock Interview)`,
+            unitTitle: roleConfig?.title || session.role,
+            conceptTag: currentQuestion.category,
+            prompt: currentQuestion.prompt,
+            correctAnswer: currentQuestion.modelAnswer,
+            explanation: data.evaluation.critique,
+          });
+        }
+
         if (isFinished) {
+          recordLessonCompletion(`mock_${session.id}`, totalScore, 50);
           confetti({
             particleCount: 80,
             spread: 70,

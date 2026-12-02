@@ -18,8 +18,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "InterviewPulse AI — Real SaaS AI Mock Interview Platform",
-  description: "Master technical interviews with real-time AI voice feedback, resume skill tailoring, live rubric radar analytics, and shareable scorecards.",
+  title: "InterviewPulse AI 2.0 — Full-Stack Placement Learning & Voice Mock Interviews",
+  description:
+    "Beginner-friendly full-stack developer placement roadmap, bite-sized interactive lessons, ELARA AI companion, Excel lab, and voice mock interviews.",
 };
 
 export default function RootLayout({
@@ -30,10 +31,10 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased dark`}
+      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-slate-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 transition-colors">
-        <Suspense fallback={<header className="h-16 border-b border-zinc-200 dark:border-zinc-800" />}>
+      <body className="min-h-full flex flex-col bg-[#f7f6fa] dark:bg-[#0d0b14] text-[#241f38] dark:text-[#f4f2fb] transition-colors">
+        <Suspense fallback={<header className="h-16 border-b border-[#e6e1f2] bg-white" />}>
           <Navbar />
         </Suspense>
         <main className="flex-1 flex flex-col">{children}</main>
