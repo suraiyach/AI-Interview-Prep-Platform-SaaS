@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSupabaseClient, resolveSupabaseCredentials } from "@/lib/db/supabase";
 import { INITIAL_EXCEL_TESTS } from "@/lib/excel/excel-tests-data";
 import { DEFAULT_QUESTIONS } from "@/lib/questions-data";
+import { INITIAL_LEADERBOARD } from "@/lib/db/mock-store";
 
 export async function GET(req: Request) {
   const url = req.headers.get("x-supabase-url") || undefined;
@@ -18,7 +19,7 @@ export async function POST(req: Request) {
       const supabase = getSupabaseClient({ url, anonKey });
       if (!supabase) {
         return NextResponse.json(
-          { success: false, error: "Supabase credentials not configured." },
+          { success: false, error: "Supabase API key not configured. Paste your Anon Key above or set NEXT_PUBLIC_SUPABASE_ANON_KEY." },
           { status: 400 }
         );
       }
@@ -63,9 +64,40 @@ export async function POST(req: Request) {
         return NextResponse.json({ success: false, error: qErr.message }, { status: 400 });
       }
 
+      const lbRows = INITIAL_LEADERBOARD.map((l) => ({
+        id: l.id,
+        name: l.name,
+        avatar_url: l.avatarUrl,
+        target_role: l.targetRole,
+        difficulty: l.difficulty,
+        score: l.score,
+        interviews_completed: l.interviewsCompleted,
+        streak_days: l.streakDays,
+        badge: l.badge,
+        company_target: l.companyTarget || "",
+      }));
+
+      await supabase.from("leaderboard_entries").upsert(lbRows, { onConflict: "id" });
+
+      await supabase.from("elara_memories").upsert(
+        [
+          {
+            id: "mem_1",
+            fact: "Prefers minimal white & lavender studio vibe and natural conversational replies",
+            category: "preference",
+          },
+          {
+            id: "mem_2",
+            fact: "Practicing technical interviews & Excel formula mastery on InterviewPulse",
+            category: "goal",
+          },
+        ],
+        { onConflict: "id" }
+      );
+
       return NextResponse.json({
         success: true,
-        message: `Seeded ${excelRows.length} Excel tests and ${qRows.length} interview questions into Supabase SQL!`,
+        message: `Seeded ${excelRows.length} Excel tests, ${qRows.length} questions, ${lbRows.length} leaderboard entries, and ELARA memories into Supabase SQL!`,
       });
     }
 
@@ -82,7 +114,8 @@ async function checkStatus(url?: string, anonKey?: string) {
     return NextResponse.json({
       connected: false,
       source: "local-fallback",
-      message: "Using local browser store & built-in question bank. Add Supabase SQL credentials to persist across all users.",
+      projectUrl: creds.url,
+      message: "Supabase URL is configured; paste your Supabase Anon/Publishable Key to connect.",
       excelCount: INITIAL_EXCEL_TESTS.length,
       questionCount: DEFAULT_QUESTIONS.length,
     });

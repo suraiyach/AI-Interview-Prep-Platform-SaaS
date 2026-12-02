@@ -55,6 +55,17 @@ export default function AdminPage() {
     questionCount?: number;
   } | null>(null);
   const [dbBusy, setDbBusy] = useState(false);
+  const [copiedSql, setCopiedSql] = useState(false);
+
+  const handleCopySchemaSql = async () => {
+    try {
+      const res = await fetch("/api/db/schema");
+      const sqlText = await res.text();
+      await navigator.clipboard.writeText(sqlText);
+      setCopiedSql(true);
+      setTimeout(() => setCopiedSql(false), 3000);
+    } catch {}
+  };
 
   const checkDbStatus = async (u?: string, k?: string) => {
     setDbBusy(true);
@@ -324,10 +335,28 @@ export default function AdminPage() {
 
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="text-[11px] text-zinc-400">
-                1. Run <code className="px-1.5 py-0.5 rounded bg-zinc-800 text-cyan-300">supabase/schema.sql</code> in Supabase SQL Editor. &nbsp; 2. Connect &amp; click Seed Starter Tests.
+                1. Copy &amp; run the SQL script in{" "}
+                <a
+                  href="https://supabase.com/dashboard/project/dvitjuvtuwstxuumqksp/sql/new"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-emerald-400 hover:underline font-semibold"
+                >
+                  Supabase SQL Editor ↗
+                </a>{" "}
+                &nbsp; 2. Paste your Anon Key &amp; click Test &amp; Connect.
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopySchemaSql}
+                  className="px-3.5 py-2 rounded-xl bg-cyan-600/20 hover:bg-cyan-600/30 text-xs font-semibold text-cyan-300 border border-cyan-500/30 flex items-center gap-1.5"
+                >
+                  {copiedSql ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedSql ? "Copied Full SQL!" : "Copy Full SQL Script"}</span>
+                </button>
+
                 <button
                   type="button"
                   onClick={handleSeedSupabase}
@@ -335,7 +364,7 @@ export default function AdminPage() {
                   className="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-xs font-semibold text-zinc-200 border border-zinc-700 flex items-center gap-1.5"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Seed Excel &amp; Question Bank to SQL</span>
+                  <span>Seed All Data to SQL</span>
                 </button>
 
                 <button

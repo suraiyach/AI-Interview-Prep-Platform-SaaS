@@ -1,4 +1,4 @@
-import { QuestionItem } from "./types";
+import type { QuestionItem } from "./types";
 
 export const DEFAULT_QUESTIONS: QuestionItem[] = [
   // FRONTEND

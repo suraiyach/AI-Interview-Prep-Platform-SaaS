@@ -1,6 +1,7 @@
-import { UserProfile, InterviewSession, ExtractedResume, LeaderboardEntry, QuestionItem } from "../types";
+import type { UserProfile, InterviewSession, ExtractedResume, LeaderboardEntry, QuestionItem } from "../types";
 import { DEFAULT_QUESTIONS } from "../questions-data";
-import { ExcelPracticeTest, INITIAL_EXCEL_TESTS } from "../excel/excel-tests-data";
+import type { ExcelPracticeTest } from "../excel/excel-tests-data";
+import { INITIAL_EXCEL_TESTS } from "../excel/excel-tests-data";
 
 export const INITIAL_USER: UserProfile = {
   id: "usr_demo_1",
@@ -313,14 +314,16 @@ export interface ClientSupabaseConfig {
 }
 
 export function getStoredSupabaseConfig(): ClientSupabaseConfig {
-  if (typeof window === "undefined") return { url: "", anonKey: "" };
+  const defaultUrl = "https://dvitjuvtuwstxuumqksp.supabase.co";
+  if (typeof window === "undefined") return { url: defaultUrl, anonKey: "" };
   try {
     const raw = localStorage.getItem("ace_supabase_config");
     if (raw) {
-      return { url: "", anonKey: "", ...JSON.parse(raw) };
+      const parsed = JSON.parse(raw);
+      return { url: parsed.url || defaultUrl, anonKey: parsed.anonKey || "" };
     }
   } catch (e) {}
-  return { url: "", anonKey: "" };
+  return { url: defaultUrl, anonKey: "" };
 }
 
 export function saveStoredSupabaseConfig(config: ClientSupabaseConfig) {

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { generateQuestionsForSession } from "@/lib/ai/interviewer";
 import { InterviewSession, RoleType, Difficulty } from "@/lib/types";
+import { getSupabaseClient } from "@/lib/db/supabase";
 
 export async function POST(req: Request) {
   try {
@@ -11,6 +12,9 @@ export async function POST(req: Request) {
     const resumeContext = body.resumeContext;
     const language = body.language || "en-US";
     const llmConfig = body.llmConfig;
+
+    const url = req.headers.get("x-supabase-url") || undefined;
+    const anonKey = req.headers.get("x-supabase-key") || undefined;
 
     const questions = await generateQuestionsForSession(role, difficulty, questionCount, resumeContext, language, llmConfig);
 
@@ -28,6 +32,22 @@ export async function POST(req: Request) {
       answers: [],
       createdAt: new Date().toISOString()
     };
+
+    const supabase = getSupabaseClient({ url, anonKey });
+    if (supabase) {
+      await supabase.from("interview_sessions").upsert(
+        {
+          id: session.id,
+          user_email: body.userEmail || "alex.engineer@example.com",
+          role: session.role,
+          difficulty: session.difficulty,
+          selected_language: session.selectedLanguage,
+          questions: session.questions,
+          answers: session.answers,
+        },
+        { onConflict: "id" }
+      );
+    }
 
     return NextResponse.json({ success: true, session });
   } catch (err: unknown) {
