@@ -172,3 +172,16 @@ values (
   ]'::jsonb
 )
 on conflict (id) do nothing;
+
+-- 7. ELARA Companion Long-Term Memory Table
+create table if not exists public.elara_memories (
+  id text primary key,
+  user_email text not null default 'alex.engineer@example.com',
+  fact text not null,
+  category text not null default 'preference',
+  created_at timestamptz not null default now()
+);
+
+alter table public.elara_memories enable row level security;
+drop policy if exists "Public all elara_memories" on public.elara_memories;
+create policy "Public all elara_memories" on public.elara_memories for all using (true) with check (true);

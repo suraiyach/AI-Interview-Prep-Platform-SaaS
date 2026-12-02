@@ -19,7 +19,8 @@ import {
   CreditCard,
   Terminal,
   Cpu,
-  Table2
+  Table2,
+  Sparkles
 } from "lucide-react";
 
 export function Navbar() {
@@ -38,8 +39,8 @@ export function Navbar() {
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/interview/new", label: "Mock interview", icon: Play },
     { href: "/excel-practice", label: "Excel Lab", icon: Table2 },
+    { href: "/elara", label: "ELARA ✦", icon: Sparkles },
     { href: "/resume", label: "Resume audit", icon: FileText },
-    { href: "/leaderboard", label: "Leaderboard", icon: Trophy },
     { href: "/admin", label: "Admin", icon: ShieldCheck },
   ];
 

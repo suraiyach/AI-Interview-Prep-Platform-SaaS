@@ -1,38 +1,45 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { 
-  Bot, 
-  X, 
-  Send, 
-  Mic, 
-  MicOff, 
-  Volume2, 
-  VolumeX, 
-  Sparkles, 
-  ChevronDown, 
-  RotateCcw, 
-  Cpu, 
-  Terminal,
-  ExternalLink,
-  MessageSquare
+import Link from "next/link";
+import {
+  X,
+  Send,
+  Mic,
+  MicOff,
+  Volume2,
+  VolumeX,
+  Sparkles,
+  RotateCcw,
+  Cpu,
+  Maximize2,
 } from "lucide-react";
-import { getStoredLLMConfig } from "@/lib/db/mock-store";
-import { BotChatMessage } from "@/app/api/bot/route";
+import {
+  getStoredLLMConfig,
+  getStoredElaraMemories,
+  getStoredElaraMemoryEnabled,
+  saveStoredElaraMemories,
+} from "@/lib/db/mock-store";
+
+interface QuickMessage {
+  role: "user" | "assistant";
+  content: string;
+}
 
 export function AIChatBot() {
   const [isOpen, setIsOpen] = useState(false);
-  const [messages, setMessages] = useState<BotChatMessage[]>([
+  const [messages, setMessages] = useState<QuickMessage[]>([
     {
       role: "assistant",
-      content: "👋 Hi! I'm **PulseBot**, your AI Interview Copilot. Ask me any technical question, request a live mock challenge, or ask how our multilingual voice interviews work!"
-    }
+      content:
+        "Hello! I'm ELARA ✦, your personal AI companion. Ask me anything — from system design and Excel formulas to casual brainstorms.",
+    },
   ]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [voiceSpeechEnabled, setVoiceSpeechEnabled] = useState(false);
+  const [voiceSpeechEnabled, setVoiceSpeechEnabled] = useState(true);
   const [isListening, setIsListening] = useState(false);
-  const [activeModel, setActiveModel] = useState<string>("Pulse Engine");
+  const [activeModel, setActiveModel] = useState<string>("ELARA AI");
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const recognitionRef = useRef<any>(null);
@@ -50,12 +57,12 @@ export function AIChatBot() {
     }
   }, [messages, isOpen]);
 
-  // Speech Recognition (Web Speech API)
   const toggleListening = () => {
     if (typeof window === "undefined") return;
-    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    const SpeechRecognition =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRecognition) {
-      alert("Speech recognition is not supported in this browser. Please use Chrome or Edge.");
+      alert("Speech recognition is not supported in this browser. Please use Chrome or Safari.");
       return;
     }
 
@@ -66,22 +73,17 @@ export function AIChatBot() {
       const recognition = new SpeechRecognition();
       recognition.continuous = false;
       recognition.interimResults = false;
-      recognition.lang = "en-US";
+      recognition.lang = "en-IN";
 
       recognition.onresult = (event: any) => {
         const transcript = event.results[0][0].transcript;
         if (transcript) {
-          setInput(prev => (prev ? `${prev} ${transcript}` : transcript));
+          setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
         }
       };
 
-      recognition.onend = () => {
-        setIsListening(false);
-      };
-
-      recognition.onerror = () => {
-        setIsListening(false);
-      };
+      recognition.onend = () => setIsListening(false);
+      recognition.onerror = () => setIsListening(false);
 
       recognitionRef.current = recognition;
       recognition.start();
@@ -90,12 +92,14 @@ export function AIChatBot() {
   };
 
   const speakText = (text: string) => {
-    if (!voiceSpeechEnabled || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    if (!voiceSpeechEnabled || typeof window === "undefined" || !("speechSynthesis" in window))
+      return;
     window.speechSynthesis.cancel();
-    // Strip markdown formatting for cleaner speech
-    const clean = text.replace(/[*_#`[\]]/g, "").slice(0, 300);
+    const clean = text.replace(/[*_#`[\]]/g, "").slice(0, 320);
     const utterance = new SpeechSynthesisUtterance(clean);
-    utterance.rate = 1.05;
+    utterance.rate = 1.02;
+    utterance.pitch = 1.06;
+    utterance.lang = "en-IN";
     window.speechSynthesis.speak(utterance);
   };
 
@@ -103,40 +107,60 @@ export function AIChatBot() {
     const textToSend = messageText || input;
     if (!textToSend.trim() || loading) return;
 
-    const newMessages: BotChatMessage[] = [
-      ...messages,
-      { role: "user", content: textToSend }
-    ];
-
+    const newMessages: QuickMessage[] = [...messages, { role: "user", content: textToSend }];
     setMessages(newMessages);
     setInput("");
     setLoading(true);
 
     try {
       const llmConfig = getStoredLLMConfig();
-      const res = await fetch("/api/bot", {
+      const memEnabled = getStoredElaraMemoryEnabled();
+      const memories = memEnabled ? getStoredElaraMemories().map((m) => m.fact) : [];
+
+      const res = await fetch("/api/elara", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           messages: newMessages,
-          llmConfig
-        })
+          memories,
+          memoryEnabled: memEnabled,
+          voiceMode: voiceSpeechEnabled,
+          llmConfig,
+        }),
       });
 
       const data = await res.json();
       if (data.success && data.reply) {
         setMessages([...newMessages, { role: "assistant", content: data.reply }]);
+        if (data.suggestedMemory && memEnabled) {
+          const existing = getStoredElaraMemories();
+          saveStoredElaraMemories([
+            {
+              id: `mem_${Date.now()}`,
+              fact: data.suggestedMemory.fact,
+              category: data.suggestedMemory.category || "preference",
+              createdAt: new Date().toISOString(),
+            },
+            ...existing,
+          ]);
+        }
         speakText(data.reply);
       } else {
         setMessages([
           ...newMessages,
-          { role: "assistant", content: "Sorry, I had trouble processing that. Please check your LLM settings or try again!" }
+          {
+            role: "assistant",
+            content: "I had trouble responding just now — please check your LLM settings or try again.",
+          },
         ]);
       }
-    } catch (err) {
+    } catch {
       setMessages([
         ...newMessages,
-        { role: "assistant", content: "Connection timeout. Please verify your internet connection or active API key." }
+        {
+          role: "assistant",
+          content: "Connection timeout. Please check your internet or API key.",
+        },
       ]);
     } finally {
       setLoading(false);
@@ -144,77 +168,100 @@ export function AIChatBot() {
   };
 
   const quickPrompts = [
+    "Tell me a quick tech joke",
+    "Explain VLOOKUP + IFERROR simply",
     "Ask me a System Design question",
-    "How does voice interview mode work?",
     "Tips to boost my resume ATS score",
-    "Explain React 19 Actions"
   ];
 
   return (
     <>
-      {/* Floating Launcher Button */}
+      {/* Floating ELARA Lavender Orb Launcher */}
       {!isOpen && (
         <button
           onClick={() => setIsOpen(true)}
-          className="fixed bottom-6 right-6 z-50 group flex items-center gap-2.5 px-4 py-3 rounded-full bg-gradient-to-r from-indigo-600 via-indigo-500 to-purple-600 text-white font-semibold text-xs shadow-[0_0_25px_rgba(99,102,241,0.5)] hover:shadow-[0_0_35px_rgba(99,102,241,0.7)] hover:scale-105 transition-all duration-300"
-          title="Open AI Interview Copilot"
+          className="fixed bottom-6 right-6 z-50 group flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-white text-[#292638] border border-[#ded9e9] font-semibold text-xs shadow-[0_8px_30px_rgba(117,97,197,0.3)] hover:shadow-[0_10px_38px_rgba(117,97,197,0.45)] hover:scale-105 transition-all duration-300"
+          title="Talk to ELARA"
         >
-          <div className="relative">
-            <Bot className="w-4 h-4" />
-            <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-cyan-400 animate-ping" />
-          </div>
-          <span>PulseBot AI</span>
-          <span className="hidden sm:inline-block px-1.5 py-0.2 rounded bg-black/30 text-[10px] font-mono text-cyan-300 border border-white/10">
-            Copilot
+          <span
+            className="w-5 h-5 rounded-full shadow-[0_0_12px_#b9a7f1]"
+            style={{
+              background: "radial-gradient(circle at 35% 30%, #ffffff, #b9a7f1 45%, #7561c5 90%)",
+            }}
+          />
+          <span className="font-extrabold tracking-tight">ELARA ✦</span>
+          <span className="hidden sm:inline-block px-2 py-0.5 rounded-full bg-[#e9e2ff] text-[10px] font-medium text-[#6952b8]">
+            Companion
           </span>
         </button>
       )}
 
-      {/* Expanded Chat Drawer */}
+      {/* Expanded Minimal White & Lavender Chat Drawer */}
       {isOpen && (
-        <div className="fixed bottom-6 right-6 z-50 w-[360px] sm:w-[410px] h-[560px] max-h-[85vh] rounded-2xl bg-[#0c0c14]/95 backdrop-blur-2xl border border-white/15 shadow-[0_0_50px_rgba(99,102,241,0.25)] flex flex-col text-white overflow-hidden animate-in slide-in-from-bottom-5 duration-250">
-          
+        <div className="fixed bottom-6 right-6 z-50 w-[360px] sm:w-[410px] h-[560px] max-h-[85vh] rounded-3xl bg-[#f7f6fa] border border-[#e3ddf2] shadow-[0_20px_60px_rgba(117,97,197,0.28)] flex flex-col text-[#292638] overflow-hidden animate-in slide-in-from-bottom-5 duration-250">
           {/* Header */}
-          <div className="px-4 py-3 border-b border-white/10 bg-black/40 flex items-center justify-between">
+          <div className="px-4 py-3 border-b border-[#e9e6ef] bg-white flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-600 to-cyan-400 flex items-center justify-center text-white shadow-md shadow-indigo-600/30">
-                <Bot className="w-4 h-4" />
-              </div>
+              <div
+                className="w-8 h-8 rounded-full shadow-[0_0_16px_rgba(185,167,241,0.8)]"
+                style={{
+                  background: "radial-gradient(circle at 35% 30%, #ffffff, #b9a7f1 42%, #7561c5 88%)",
+                }}
+              />
               <div>
                 <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-bold text-white tracking-tight">PulseBot Copilot</span>
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  <span className="text-xs font-extrabold text-[#292638] tracking-tight">
+                    ELARA ✦
+                  </span>
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#5d9c78] animate-pulse" />
                 </div>
-                <div className="text-[10px] font-mono text-indigo-300 flex items-center gap-1">
+                <div className="text-[10px] font-mono text-[#7561c5] flex items-center gap-1">
                   <Cpu className="w-3 h-3" />
-                  <span className="truncate max-w-[170px]">{activeModel}</span>
+                  <span className="truncate max-w-[155px]">{activeModel}</span>
                 </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-1 text-zinc-400">
+            <div className="flex items-center gap-1 text-[#898493]">
+              <Link
+                href="/elara"
+                onClick={() => setIsOpen(false)}
+                className="p-1.5 rounded-full hover:bg-[#f2edff] hover:text-[#7561c5] transition-colors"
+                title="Open Full ELARA Studio & Live Voice Call"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+              </Link>
+
               <button
                 onClick={() => {
                   const next = !voiceSpeechEnabled;
                   setVoiceSpeechEnabled(next);
                   if (!next && typeof window !== "undefined") window.speechSynthesis.cancel();
                 }}
-                className={`p-1.5 rounded-lg hover:text-white transition-colors ${
-                  voiceSpeechEnabled ? "text-cyan-400 bg-cyan-500/10" : ""
+                className={`p-1.5 rounded-full transition-colors ${
+                  voiceSpeechEnabled
+                    ? "text-[#7561c5] bg-[#e9e2ff]"
+                    : "hover:bg-[#f2edff] hover:text-[#292638]"
                 }`}
-                title={voiceSpeechEnabled ? "Disable Text-to-Speech" : "Enable Text-to-Speech"}
+                title={voiceSpeechEnabled ? "Mute ELARA Voice" : "Enable ELARA Voice"}
               >
-                {voiceSpeechEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+                {voiceSpeechEnabled ? (
+                  <Volume2 className="w-4 h-4" />
+                ) : (
+                  <VolumeX className="w-4 h-4" />
+                )}
               </button>
 
               <button
-                onClick={() => setMessages([
-                  {
-                    role: "assistant",
-                    content: "Chat reset! How can I help you prepare for your next technical interview?"
-                  }
-                ])}
-                className="p-1.5 rounded-lg hover:text-white transition-colors"
+                onClick={() =>
+                  setMessages([
+                    {
+                      role: "assistant",
+                      content: "Fresh start! What's on your mind?",
+                    },
+                  ])
+                }
+                className="p-1.5 rounded-full hover:bg-[#f2edff] hover:text-[#292638] transition-colors"
                 title="Reset Conversation"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -222,8 +269,8 @@ export function AIChatBot() {
 
               <button
                 onClick={() => setIsOpen(false)}
-                className="p-1.5 rounded-lg hover:text-white transition-colors"
-                title="Minimize Copilot"
+                className="p-1.5 rounded-full hover:bg-[#f2edff] hover:text-[#292638] transition-colors"
+                title="Minimize ELARA"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -238,10 +285,10 @@ export function AIChatBot() {
                 className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
               >
                 <div
-                  className={`max-w-[85%] p-3 rounded-2xl leading-relaxed ${
+                  className={`max-w-[85%] p-3.5 rounded-2xl leading-relaxed ${
                     m.role === "user"
-                      ? "bg-gradient-to-r from-indigo-600 to-indigo-500 text-white rounded-br-none shadow-md shadow-indigo-600/20"
-                      : "bg-white/5 border border-white/10 text-zinc-200 rounded-bl-none shadow-sm"
+                      ? "bg-[#e9e2ff] text-[#292638] rounded-br-sm"
+                      : "bg-white border border-[#eeeaf4] text-[#292638] rounded-bl-sm shadow-xs"
                   }`}
                 >
                   <div className="whitespace-pre-line">{m.content}</div>
@@ -251,25 +298,25 @@ export function AIChatBot() {
 
             {loading && (
               <div className="flex justify-start">
-                <div className="p-3 rounded-2xl rounded-bl-none bg-white/5 border border-white/10 text-xs text-indigo-300 flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping" />
-                  <span>PulseBot is formulating response...</span>
+                <div className="p-3 rounded-2xl rounded-bl-sm bg-white border border-[#eeeaf4] text-xs text-[#7561c5] flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-[#7561c5] animate-ping" />
+                  <span>ELARA is thinking...</span>
                 </div>
               </div>
             )}
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Quick Prompts Carousel */}
+          {/* Quick Prompts */}
           {messages.length <= 2 && (
             <div className="px-3 pb-2 flex gap-1.5 overflow-x-auto no-scrollbar">
               {quickPrompts.map((p, i) => (
                 <button
                   key={i}
                   onClick={() => handleSend(p)}
-                  className="whitespace-nowrap px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 text-[11px] text-zinc-300 border border-white/10 transition-colors flex items-center gap-1"
+                  className="whitespace-nowrap px-2.5 py-1 rounded-full bg-white hover:bg-[#f2edff] text-[11px] text-[#433e59] border border-[#e9e6ef] transition-colors flex items-center gap-1"
                 >
-                  <Sparkles className="w-3 h-3 text-cyan-400" />
+                  <Sparkles className="w-3 h-3 text-[#7561c5]" />
                   <span>{p}</span>
                 </button>
               ))}
@@ -277,7 +324,7 @@ export function AIChatBot() {
           )}
 
           {/* Input Footer */}
-          <div className="p-3 border-t border-white/10 bg-black/50">
+          <div className="p-3 border-t border-[#eeeaf4] bg-white">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -290,14 +337,16 @@ export function AIChatBot() {
                   type="text"
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
-                  placeholder="Ask a technical or interview question..."
-                  className="w-full pl-3 pr-9 py-2.5 rounded-xl bg-white/5 border border-white/10 text-xs text-white placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-sans"
+                  placeholder="Talk to ELARA..."
+                  className="w-full pl-3.5 pr-9 py-2.5 rounded-full bg-[#f7f6fa] border border-[#ded9e9] text-xs text-[#292638] placeholder-[#898493] focus:outline-none focus:border-[#806bc7] font-sans"
                 />
                 <button
                   type="button"
                   onClick={toggleListening}
-                  className={`absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-lg transition-colors ${
-                    isListening ? "text-rose-400 animate-pulse bg-rose-500/20" : "text-zinc-400 hover:text-white"
+                  className={`absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-full transition-colors ${
+                    isListening
+                      ? "text-rose-500 animate-pulse bg-rose-100"
+                      : "text-[#898493] hover:text-[#7561c5]"
                   }`}
                   title="Voice input"
                 >
@@ -308,7 +357,7 @@ export function AIChatBot() {
               <button
                 type="submit"
                 disabled={!input.trim() || loading}
-                className="p-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white shadow-md shadow-indigo-600/30 transition-all flex items-center justify-center"
+                className="w-9 h-9 rounded-full bg-[#806bc7] hover:bg-[#6f59b8] disabled:opacity-40 text-white shadow-sm transition-all flex items-center justify-center shrink-0"
               >
                 <Send className="w-4 h-4" />
               </button>

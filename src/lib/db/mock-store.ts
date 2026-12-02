@@ -348,3 +348,86 @@ export function saveStoredExcelTests(tests: ExcelPracticeTest[]) {
     localStorage.setItem("ace_excel_tests", JSON.stringify(tests));
   } catch (e) {}
 }
+
+export interface ElaraMemoryItem {
+  id: string;
+  fact: string;
+  category: "preference" | "goal" | "background" | "personal";
+  createdAt: string;
+}
+
+export interface ElaraChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  timestamp: string;
+}
+
+const DEFAULT_ELARA_MEMORIES: ElaraMemoryItem[] = [
+  {
+    id: "mem_1",
+    fact: "Prefers minimal white & lavender studio vibe and natural conversational replies",
+    category: "preference",
+    createdAt: "2026-12-01T00:00:00.000Z"
+  },
+  {
+    id: "mem_2",
+    fact: "Practicing technical interviews & Excel formula mastery on InterviewPulse",
+    category: "goal",
+    createdAt: "2026-12-01T00:00:00.000Z"
+  }
+];
+
+export function getStoredElaraMemories(): ElaraMemoryItem[] {
+  if (typeof window === "undefined") return DEFAULT_ELARA_MEMORIES;
+  try {
+    const raw = localStorage.getItem("elara_memories");
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch (e) {}
+  return DEFAULT_ELARA_MEMORIES;
+}
+
+export function saveStoredElaraMemories(memories: ElaraMemoryItem[]) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem("elara_memories", JSON.stringify(memories));
+  } catch (e) {}
+}
+
+export function getStoredElaraMemoryEnabled(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    const raw = localStorage.getItem("elara_memory_enabled");
+    if (raw !== null) return raw === "true";
+  } catch (e) {}
+  return true;
+}
+
+export function saveStoredElaraMemoryEnabled(enabled: boolean) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem("elara_memory_enabled", String(enabled));
+  } catch (e) {}
+}
+
+export function getStoredElaraMessages(): ElaraChatMessage[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem("elara_messages");
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch (e) {}
+  return [];
+}
+
+export function saveStoredElaraMessages(messages: ElaraChatMessage[]) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem("elara_messages", JSON.stringify(messages.slice(-40)));
+  } catch (e) {}
+}

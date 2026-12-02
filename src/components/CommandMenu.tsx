@@ -34,6 +34,7 @@ export function CommandMenu() {
     { label: "Home / Overview", path: "/", icon: Home },
     { label: "Candidate Dashboard", path: "/dashboard", icon: LayoutDashboard },
     { label: "Start New Mock Interview", path: "/interview/new", icon: PlusCircle },
+    { label: "ELARA ✦ Personal AI Companion", path: "/elara", icon: Sparkles },
     { label: "Excel Practice Lab & Exam 1", path: "/excel-practice", icon: Table2 },
     { label: "Upload & Audit Resume", path: "/resume", icon: FileText },
     { label: "Global Leaderboard", path: "/leaderboard", icon: Trophy },
