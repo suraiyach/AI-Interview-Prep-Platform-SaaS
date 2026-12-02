@@ -23,11 +23,14 @@ import {
   getStoredUser,
   getStoredInterviews,
   getStoredResume,
+  INITIAL_USER,
+  INITIAL_PAST_INTERVIEWS,
 } from "@/lib/db/mock-store";
 import {
   getLearnerState,
   getPlacementReadiness,
   getNextRecommendedLessonId,
+  INITIAL_LEARNER_STATE,
   LearnerProgressState,
 } from "@/lib/learn/progress-store";
 import { UserProfile, InterviewSession, ExtractedResume } from "@/lib/types";
@@ -48,10 +51,10 @@ import {
 } from "recharts";
 
 export default function DashboardPage() {
-  const [user, setUser] = useState<UserProfile | null>(null);
-  const [interviews, setInterviews] = useState<InterviewSession[]>([]);
+  const [user, setUser] = useState<UserProfile>(INITIAL_USER);
+  const [interviews, setInterviews] = useState<InterviewSession[]>(INITIAL_PAST_INTERVIEWS);
   const [resume, setResume] = useState<ExtractedResume | null>(null);
-  const [learner, setLearner] = useState<LearnerProgressState | null>(null);
+  const [learner, setLearner] = useState<LearnerProgressState>(INITIAL_LEARNER_STATE);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -63,17 +66,6 @@ export default function DashboardPage() {
       setLearner(getLearnerState());
     });
   }, []);
-
-  if (!mounted || !user || !learner) {
-    return (
-      <div className="flex-1 flex items-center justify-center p-12">
-        <div className="flex items-center gap-3 text-[#6b6482] text-sm">
-          <span className="w-4 h-4 border-2 border-[#7561c5] border-t-transparent rounded-full animate-spin" />
-          Loading Placement Readiness Dashboard...
-        </div>
-      </div>
-    );
-  }
 
   const averageScore = Math.round(
     interviews.reduce((acc, curr) => acc + (curr.overallScore || 80), 0) /
@@ -273,20 +265,26 @@ export default function DashboardPage() {
             </div>
 
             <div className="h-64 sm:h-72 w-full flex items-center justify-center">
-              <ResponsiveContainer width="100%" height="100%">
-                <RadarChart cx="50%" cy="50%" outerRadius="75%" data={radarData}>
-                  <PolarGrid stroke="#e6e1f2" strokeDasharray="3 3" />
-                  <PolarAngleAxis dataKey="subject" tick={{ fill: "#6b6482", fontSize: 11 }} />
-                  <PolarRadiusAxis angle={30} domain={[0, 100]} stroke="#c7bfe6" />
-                  <Radar
-                    name={user.name}
-                    dataKey="score"
-                    stroke="#7561c5"
-                    fill="#8c78e0"
-                    fillOpacity={0.35}
-                  />
-                </RadarChart>
-              </ResponsiveContainer>
+              {mounted ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <RadarChart cx="50%" cy="50%" outerRadius="75%" data={radarData}>
+                    <PolarGrid stroke="#e6e1f2" strokeDasharray="3 3" />
+                    <PolarAngleAxis dataKey="subject" tick={{ fill: "#6b6482", fontSize: 11 }} />
+                    <PolarRadiusAxis angle={30} domain={[0, 100]} stroke="#c7bfe6" />
+                    <Radar
+                      name={user.name}
+                      dataKey="score"
+                      stroke="#7561c5"
+                      fill="#8c78e0"
+                      fillOpacity={0.35}
+                    />
+                  </RadarChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="w-full h-full rounded-xl bg-[#faf9fd] border border-[#eeeaf4] flex items-center justify-center text-xs text-[#6b6482]">
+                  Competency Radar: Architecture 86% • Core Tech 90% • Communication 88%
+                </div>
+              )}
             </div>
           </div>
 
@@ -306,36 +304,42 @@ export default function DashboardPage() {
             </div>
 
             <div className="h-64 sm:h-72 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={scoreHistoryData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="scoreGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#7561c5" stopOpacity={0.35} />
-                      <stop offset="95%" stopColor="#7561c5" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#eeeaf4" />
-                  <XAxis dataKey="session" stroke="#6b6482" fontSize={11} />
-                  <YAxis domain={[50, 100]} stroke="#6b6482" fontSize={11} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "#ffffff",
-                      borderColor: "#dcd2f9",
-                      borderRadius: "0.75rem",
-                      color: "#241f38",
-                      fontSize: "12px",
-                    }}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="score"
-                    stroke="#7561c5"
-                    strokeWidth={2.5}
-                    fillOpacity={1}
-                    fill="url(#scoreGrad)"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
+              {mounted ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={scoreHistoryData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="scoreGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#7561c5" stopOpacity={0.35} />
+                        <stop offset="95%" stopColor="#7561c5" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#eeeaf4" />
+                    <XAxis dataKey="session" stroke="#6b6482" fontSize={11} />
+                    <YAxis domain={[50, 100]} stroke="#6b6482" fontSize={11} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "#ffffff",
+                        borderColor: "#dcd2f9",
+                        borderRadius: "0.75rem",
+                        color: "#241f38",
+                        fontSize: "12px",
+                      }}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="score"
+                      stroke="#7561c5"
+                      strokeWidth={2.5}
+                      fillOpacity={1}
+                      fill="url(#scoreGrad)"
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="w-full h-full rounded-xl bg-[#faf9fd] border border-[#eeeaf4] flex items-center justify-center text-xs text-[#6b6482]">
+                  Score Progression: 74 → 79 → 82 → 88 → {interviews[0]?.overallScore || 90}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -430,6 +434,7 @@ export default function DashboardPage() {
                           month: "short",
                           day: "numeric",
                           year: "numeric",
+                          timeZone: "UTC",
                         })}
                       </td>
                       <td className="py-4 px-6 font-bold text-[#241f38] dark:text-white">

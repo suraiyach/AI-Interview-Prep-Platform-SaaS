@@ -26,12 +26,13 @@ import {
   isLessonUnlocked,
   getNextRecommendedLessonId,
   getPlacementReadiness,
+  INITIAL_LEARNER_STATE,
   LearnerProgressState,
 } from "@/lib/learn/progress-store";
 import { getStoredInterviews } from "@/lib/db/mock-store";
 
 export default function LearnRoadmapPage() {
-  const [state, setState] = useState<LearnerProgressState | null>(null);
+  const [state, setState] = useState<LearnerProgressState>(INITIAL_LEARNER_STATE);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [avgMockScore, setAvgMockScore] = useState(0);
 
@@ -69,17 +70,6 @@ export default function LearnRoadmapPage() {
     setState(updated);
     setShowOnboarding(false);
   };
-
-  if (!state) {
-    return (
-      <div className="flex-1 flex items-center justify-center p-12">
-        <div className="flex items-center gap-3 text-sm text-[#6b6482]">
-          <span className="w-4 h-4 border-2 border-[#7561c5] border-t-transparent rounded-full animate-spin" />
-          Loading your learning roadmap...
-        </div>
-      </div>
-    );
-  }
 
   const readiness = getPlacementReadiness(state, avgMockScore);
   const nextLessonId = getNextRecommendedLessonId(state);

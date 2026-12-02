@@ -25,11 +25,9 @@ export default function RevisionPage() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [selectedOpt, setSelectedOpt] = useState<string>("");
   const [feedback, setFeedback] = useState<{ passed: boolean; msg: string } | null>(null);
-  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     Promise.resolve().then(() => {
-      setMounted(true);
       const s = getLearnerState();
       setWeakItems(s.weakItems);
       setTotalXp(s.totalXp);
@@ -38,14 +36,6 @@ export default function RevisionPage() {
       }
     });
   }, []);
-
-  if (!mounted) {
-    return (
-      <div className="flex-1 flex items-center justify-center p-12 text-sm text-[#6b6482]">
-        Loading revision deck...
-      </div>
-    );
-  }
 
   const activeItem = weakItems.find((w) => w.id === activeId) || weakItems[0];
 
