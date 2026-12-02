@@ -13,9 +13,18 @@ import {
   Layers,
   Database,
   BarChart,
-  Check
+  Check,
+  Copy,
+  RefreshCw,
+  Table2
 } from "lucide-react";
-import { getStoredQuestions, saveStoredQuestions, INITIAL_USER } from "@/lib/db/mock-store";
+import Link from "next/link";
+import {
+  getStoredQuestions,
+  saveStoredQuestions,
+  getStoredSupabaseConfig,
+  saveStoredSupabaseConfig,
+} from "@/lib/db/mock-store";
 import { QuestionItem, RoleType, Difficulty } from "@/lib/types";
 import { ROLE_CONFIGS } from "@/lib/utils";
 
@@ -33,11 +42,88 @@ export default function AdminPage() {
   const [newKeyPoints, setNewKeyPoints] = useState("");
   const [newModelAnswer, setNewModelAnswer] = useState("");
 
+  // Supabase SQL Connector state
+  const [supaUrl, setSupaUrl] = useState("");
+  const [supaKey, setSupaKey] = useState("");
+  const [showSupaPanel, setShowSupaPanel] = useState(true);
+  const [dbStatus, setDbStatus] = useState<{
+    connected: boolean;
+    tablesReady?: boolean;
+    source?: string;
+    message: string;
+    excelCount?: number;
+    questionCount?: number;
+  } | null>(null);
+  const [dbBusy, setDbBusy] = useState(false);
+
+  const checkDbStatus = async (u?: string, k?: string) => {
+    setDbBusy(true);
+    try {
+      const res = await fetch("/api/db/status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: u ?? supaUrl, anonKey: k ?? supaKey }),
+      });
+      const data = await res.json();
+      setDbStatus(data);
+
+      if (data.connected && data.tablesReady) {
+        const headers: Record<string, string> = {};
+        if ((u ?? supaUrl) && (k ?? supaKey)) {
+          headers["x-supabase-url"] = u ?? supaUrl;
+          headers["x-supabase-key"] = k ?? supaKey;
+        }
+        const qRes = await fetch("/api/questions", { headers });
+        const qData = await qRes.json();
+        if (qData.success && qData.source === "supabase" && qData.questions.length > 0) {
+          setQuestions(qData.questions);
+        }
+      }
+    } catch {
+      setDbStatus({ connected: false, message: "Could not check Supabase connection." });
+    } finally {
+      setDbBusy(false);
+    }
+  };
+
   useEffect(() => {
     setQuestions(getStoredQuestions());
+    const storedSupa = getStoredSupabaseConfig();
+    setSupaUrl(storedSupa.url || "");
+    setSupaKey(storedSupa.anonKey || "");
+    checkDbStatus(storedSupa.url, storedSupa.anonKey);
   }, []);
 
-  const handleCreateQuestion = (e: React.FormEvent) => {
+  const handleSaveAndTestSupabase = async (e: React.FormEvent) => {
+    e.preventDefault();
+    saveStoredSupabaseConfig({ url: supaUrl.trim(), anonKey: supaKey.trim() });
+    await checkDbStatus(supaUrl.trim(), supaKey.trim());
+  };
+
+  const handleSeedSupabase = async () => {
+    setDbBusy(true);
+    try {
+      const res = await fetch("/api/db/status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: supaUrl, anonKey: supaKey, action: "seed" }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        await checkDbStatus(supaUrl, supaKey);
+      } else {
+        setDbStatus({
+          connected: true,
+          tablesReady: false,
+          message: data.error || "Run supabase/schema.sql in Supabase SQL Editor first.",
+        });
+      }
+    } finally {
+      setDbBusy(false);
+    }
+  };
+
+  const handleCreateQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newPrompt.trim()) return;
 
@@ -54,6 +140,18 @@ export default function AdminPage() {
       modelAnswer: newModelAnswer || "Exemplary architectural response with quantified trade-offs.",
     };
 
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (supaUrl && supaKey) {
+      headers["x-supabase-url"] = supaUrl;
+      headers["x-supabase-key"] = supaKey;
+    }
+
+    await fetch("/api/questions", {
+      method: "POST",
+      headers,
+      body: JSON.stringify(created),
+    }).catch(() => {});
+
     const updated = [created, ...questions];
     setQuestions(updated);
     saveStoredQuestions(updated);
@@ -66,7 +164,17 @@ export default function AdminPage() {
     setIsAdding(false);
   };
 
-  const handleDeleteQuestion = (id: string) => {
+  const handleDeleteQuestion = async (id: string) => {
+    const headers: Record<string, string> = {};
+    if (supaUrl && supaKey) {
+      headers["x-supabase-url"] = supaUrl;
+      headers["x-supabase-key"] = supaKey;
+    }
+    await fetch(`/api/questions?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers,
+    }).catch(() => {});
+
     const updated = questions.filter((q) => q.id !== id);
     setQuestions(updated);
     saveStoredQuestions(updated);
@@ -134,6 +242,114 @@ export default function AdminPage() {
           </div>
           <div className="text-[11px] text-zinc-400">Gemini & Heuristic Ready</div>
         </div>
+      </div>
+
+      {/* Supabase PostgreSQL SQL Database Connector */}
+      <div className="p-6 rounded-2xl border border-emerald-500/25 bg-white dark:bg-zinc-900/70 shadow-lg space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center justify-center">
+              <Database className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-zinc-900 dark:text-white flex items-center gap-2">
+                Supabase PostgreSQL SQL Database
+                <span
+                  className={`text-[10px] px-2 py-0.5 rounded-full font-mono border ${
+                    dbStatus?.connected && dbStatus?.tablesReady
+                      ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                      : "bg-amber-500/15 text-amber-400 border-amber-500/30"
+                  }`}
+                >
+                  {dbStatus?.connected && dbStatus?.tablesReady
+                    ? "Connected & Ready"
+                    : dbStatus?.connected
+                    ? "Tables Need Setup"
+                    : "Local Fallback Mode"}
+                </span>
+              </h3>
+              <p className="text-xs text-zinc-400">
+                {dbStatus?.message ||
+                  "Connect Supabase SQL to persist Excel Practice Tests & Interview Questions across all users."}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Link
+              href="/excel-practice"
+              className="px-3 py-1.5 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 border border-cyan-500/20 text-xs font-semibold flex items-center gap-1.5"
+            >
+              <Table2 className="w-3.5 h-3.5" />
+              <span>Open Excel Lab</span>
+            </Link>
+            <button
+              onClick={() => setShowSupaPanel(!showSupaPanel)}
+              className="px-3 py-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300"
+            >
+              {showSupaPanel ? "Hide Config" : "Configure SQL"}
+            </button>
+          </div>
+        </div>
+
+        {showSupaPanel && (
+          <form onSubmit={handleSaveAndTestSupabase} className="space-y-4 pt-2 border-t border-zinc-200 dark:border-zinc-800">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-zinc-400 mb-1">
+                  Supabase Project URL (`NEXT_PUBLIC_SUPABASE_URL`)
+                </label>
+                <input
+                  type="url"
+                  value={supaUrl}
+                  onChange={(e) => setSupaUrl(e.target.value)}
+                  placeholder="https://xyzcompany.supabase.co"
+                  className="w-full px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs font-mono text-zinc-900 dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-zinc-400 mb-1">
+                  Supabase Anon / Service Key (`NEXT_PUBLIC_SUPABASE_ANON_KEY`)
+                </label>
+                <input
+                  type="password"
+                  value={supaKey}
+                  onChange={(e) => setSupaKey(e.target.value)}
+                  placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                  className="w-full px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs font-mono text-zinc-900 dark:text-white"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="text-[11px] text-zinc-400">
+                1. Run <code className="px-1.5 py-0.5 rounded bg-zinc-800 text-cyan-300">supabase/schema.sql</code> in Supabase SQL Editor. &nbsp; 2. Connect &amp; click Seed Starter Tests.
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleSeedSupabase}
+                  disabled={dbBusy}
+                  className="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-xs font-semibold text-zinc-200 border border-zinc-700 flex items-center gap-1.5"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Seed Excel &amp; Question Bank to SQL</span>
+                </button>
+
+                <button
+                  type="submit"
+                  disabled={dbBusy}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-xs font-bold text-white flex items-center gap-1.5"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${dbBusy ? "animate-spin" : ""}`} />
+                  <span>Test &amp; Connect Supabase</span>
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
       </div>
 
       {/* Author New Question Form Drawer */}

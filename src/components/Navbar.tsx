@@ -18,7 +18,8 @@ import {
   ShieldCheck, 
   CreditCard,
   Terminal,
-  Cpu
+  Cpu,
+  Table2
 } from "lucide-react";
 
 export function Navbar() {
@@ -36,9 +37,9 @@ export function Navbar() {
   const navLinks = [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/interview/new", label: "Mock interview", icon: Play },
+    { href: "/excel-practice", label: "Excel Lab", icon: Table2 },
     { href: "/resume", label: "Resume audit", icon: FileText },
     { href: "/leaderboard", label: "Leaderboard", icon: Trophy },
-    { href: "/pricing", label: "Pricing", icon: CreditCard },
     { href: "/admin", label: "Admin", icon: ShieldCheck },
   ];
 

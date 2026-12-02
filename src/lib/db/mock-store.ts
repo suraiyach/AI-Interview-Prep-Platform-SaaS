@@ -1,5 +1,6 @@
 import { UserProfile, InterviewSession, ExtractedResume, LeaderboardEntry, QuestionItem } from "../types";
 import { DEFAULT_QUESTIONS } from "../questions-data";
+import { ExcelPracticeTest, INITIAL_EXCEL_TESTS } from "../excel/excel-tests-data";
 
 export const INITIAL_USER: UserProfile = {
   id: "usr_demo_1",
@@ -303,5 +304,47 @@ export function saveStoredLLMConfig(settings: ClientLLMSettings) {
   if (typeof window === "undefined") return;
   try {
     localStorage.setItem("ace_llm_settings", JSON.stringify(settings));
+  } catch (e) {}
+}
+
+export interface ClientSupabaseConfig {
+  url: string;
+  anonKey: string;
+}
+
+export function getStoredSupabaseConfig(): ClientSupabaseConfig {
+  if (typeof window === "undefined") return { url: "", anonKey: "" };
+  try {
+    const raw = localStorage.getItem("ace_supabase_config");
+    if (raw) {
+      return { url: "", anonKey: "", ...JSON.parse(raw) };
+    }
+  } catch (e) {}
+  return { url: "", anonKey: "" };
+}
+
+export function saveStoredSupabaseConfig(config: ClientSupabaseConfig) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem("ace_supabase_config", JSON.stringify(config));
+  } catch (e) {}
+}
+
+export function getStoredExcelTests(): ExcelPracticeTest[] {
+  if (typeof window === "undefined") return INITIAL_EXCEL_TESTS;
+  try {
+    const raw = localStorage.getItem("ace_excel_tests");
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch (e) {}
+  return INITIAL_EXCEL_TESTS;
+}
+
+export function saveStoredExcelTests(tests: ExcelPracticeTest[]) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem("ace_excel_tests", JSON.stringify(tests));
   } catch (e) {}
 }
